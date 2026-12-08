@@ -6,6 +6,7 @@ import datetime as dt
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
@@ -43,6 +44,7 @@ def client(mock_ttlock_connection) -> MagicMock:
         "delete_card",
         "add_fingerprint",
         "delete_fingerprint",
+        "set_fingerprint_validity",
     ):
         setattr(fake, name, AsyncMock(return_value=None))
     fake.get_passcodes = AsyncMock(return_value=[])
@@ -76,7 +78,13 @@ async def _call(hass, service, **data):
         service,
         data,
         blocking=True,
-        return_response=service in {"add_card", "add_fingerprint"},
+        return_response=service
+        in {
+            "add_card",
+            "add_fingerprint",
+            "get_fingerprint_validity",
+            "set_fingerprint_validity",
+        },
     )
 
 
@@ -277,7 +285,12 @@ class TestFingerprints:
         self, hass, device_id, client, setup_integration, sample_virtual_key
     ):
         events = []
-        hass.bus.async_listen(EVENT_ENROLLMENT, lambda e: events.append(e.data))
+
+        @callback
+        def record_event(event):
+            events.append(event.data)
+
+        hass.bus.async_listen(EVENT_ENROLLMENT, record_event)
 
         async def _enroll(*, start_date, end_date, on_progress, idle_retries):
             assert idle_retries == ENROLL_IDLE_RETRIES
@@ -333,6 +346,30 @@ class TestFingerprints:
 
         assert events[-1]["stage"] == "failed"
 
+    async def test_get_validity_reads_the_enrolled_fingerprint(
+        self, hass, device_id, client
+    ):
+        client.get_fingerprints.return_value = [
+            FingerprintEntry(
+                fingerprint_id=_FP_RAW[:4],
+                slot=1,
+                start_date=None,
+                end_date=dt.datetime.fromisoformat("2026-12-06T10:00:00"),
+            )
+        ]
+
+        result = await _call(
+            hass,
+            "get_fingerprint_validity",
+            device_id=device_id,
+            fingerprint=_FP_NUMBER,
+        )
+
+        assert result == {"start": None, "end": "2026-12-06T10:00:00"}
+        client.get_fingerprints.assert_awaited_once()
+        client.add_fingerprint.assert_not_awaited()
+        client.delete_fingerprint.assert_not_awaited()
+
     async def test_delete_looks_the_number_up_on_the_lock(
         self, hass, device_id, client
     ):
@@ -346,6 +383,157 @@ class TestFingerprints:
         )
 
         client.delete_fingerprint.assert_awaited_once_with(_FP_RAW)
+
+    async def test_set_fingerprint_validity_uses_existing_enrollment(
+        self, hass, device_id, client
+    ):
+        client.get_fingerprints.side_effect = [
+            [FingerprintEntry(_FP_RAW[:4], 1, None, None)],
+            [
+                FingerprintEntry(
+                    _FP_RAW[:4],
+                    1,
+                    dt.datetime.fromisoformat("2026-12-06T09:00:00"),
+                    dt.datetime.fromisoformat("2026-12-06T10:00:00"),
+                )
+            ],
+        ]
+
+        await _call(
+            hass,
+            "set_fingerprint_validity",
+            device_id=device_id,
+            fingerprint=_FP_NUMBER,
+            start="2026-12-06 09:00:00",
+            end="2026-12-06 10:00:00",
+        )
+
+        args, kwargs = client.set_fingerprint_validity.await_args
+        assert args == (_FP_RAW,)
+        assert kwargs["start_date"].isoformat() == "2026-12-06T09:00:00"
+        assert kwargs["end_date"].isoformat() == "2026-12-06T10:00:00"
+        assert client.get_fingerprints.await_count == 2
+        client.add_fingerprint.assert_not_awaited()
+        client.delete_fingerprint.assert_not_awaited()
+
+    @pytest.mark.parametrize("end_expired", [False, True])
+    async def test_set_fingerprint_validity_accepts_removed_past_start(
+        self, hass, device_id, client, end_expired
+    ):
+        start = dt.datetime.fromisoformat("2020-01-01T09:00:00")
+        end = dt.datetime.fromisoformat(
+            "2020-01-01T10:00:00" if end_expired else "2090-01-01T10:00:00"
+        )
+        client.get_fingerprints.side_effect = [
+            [FingerprintEntry(_FP_RAW[:4], 1, start, None)],
+            [FingerprintEntry(_FP_RAW[:4], 1, None, end)],
+        ]
+
+        response = await _call(
+            hass,
+            "set_fingerprint_validity",
+            device_id=device_id,
+            fingerprint=_FP_NUMBER,
+            start=start.isoformat(),
+            end=end.isoformat(),
+        )
+
+        assert response == {"past_start_removed": True, "end_expired": end_expired}
+
+    @pytest.mark.parametrize("has_start", [False, True])
+    async def test_set_fingerprint_expiry_preserves_existing_start(
+        self, hass, device_id, client, has_start
+    ):
+        start = dt.datetime.fromisoformat("2090-01-01T09:00:00") if has_start else None
+        end = dt.datetime.fromisoformat("2090-01-01T10:00:00")
+        client.get_fingerprints.side_effect = [
+            [FingerprintEntry(_FP_RAW[:4], 1, start, None)],
+            [FingerprintEntry(_FP_RAW[:4], 1, start, end)],
+        ]
+
+        response = await _call(
+            hass,
+            "set_fingerprint_validity",
+            device_id=device_id,
+            fingerprint=_FP_NUMBER,
+            end=end.isoformat(),
+        )
+
+        client.set_fingerprint_validity.assert_awaited_once_with(
+            _FP_RAW, start_date=start, end_date=end
+        )
+        assert response == {"past_start_removed": False, "end_expired": False}
+
+    async def test_set_fingerprint_expiry_before_existing_start_is_refused(
+        self, hass, device_id, client
+    ):
+        start = dt.datetime.fromisoformat("2090-01-01T09:00:00")
+        client.get_fingerprints.return_value = [
+            FingerprintEntry(_FP_RAW[:4], 1, start, None)
+        ]
+
+        with pytest.raises(ServiceValidationError) as error:
+            await _call(
+                hass,
+                "set_fingerprint_validity",
+                device_id=device_id,
+                fingerprint=_FP_NUMBER,
+                end="2090-01-01T08:59:00",
+            )
+
+        assert error.value.translation_key == "end_before_start"
+        client.set_fingerprint_validity.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        "readback", ["mismatch", "missing", "unreachable", "removed_future_start"]
+    )
+    async def test_set_fingerprint_validity_requires_readback(
+        self, hass, device_id, client, readback
+    ):
+        enrolled = FingerprintEntry(_FP_RAW[:4], 1, None, None)
+        end = "2090-01-01T10:00:00"
+        reply = {
+            "mismatch": [enrolled],
+            "missing": [],
+            "unreachable": TTLockError("read timed out"),
+            "removed_future_start": [
+                FingerprintEntry(_FP_RAW[:4], 1, None, dt.datetime.fromisoformat(end))
+            ],
+        }[readback]
+        client.get_fingerprints.side_effect = [[enrolled], reply]
+
+        with pytest.raises(HomeAssistantError) as error:
+            await _call(
+                hass,
+                "set_fingerprint_validity",
+                device_id=device_id,
+                fingerprint=_FP_NUMBER,
+                start="2090-01-01 09:00:00",
+                end=end,
+            )
+
+        expected_key = {
+            "mismatch": "fingerprint_validity_mismatch",
+            "missing": "fingerprint_validity_missing",
+            "unreachable": "fingerprint_validity_read_failed",
+            "removed_future_start": "fingerprint_validity_mismatch",
+        }[readback]
+        assert error.value.translation_key == expected_key
+        client.set_fingerprint_validity.assert_awaited_once()
+        assert client.get_fingerprints.await_count == 2
+
+    @pytest.mark.parametrize(
+        "service", ["get_fingerprint_validity", "set_fingerprint_validity"]
+    )
+    async def test_validity_requires_an_enrolled_fingerprint(
+        self, hass, device_id, client, service
+    ):
+        window = {"end": "2090-01-01 10:00:00"} if service.startswith("set_") else {}
+        with pytest.raises(ServiceValidationError) as error:
+            await _call(hass, service, device_id=device_id, fingerprint=7, **window)
+
+        assert error.value.translation_key == "credential_not_found"
+        client.set_fingerprint_validity.assert_not_awaited()
 
     async def test_delete_of_an_unknown_number_is_refused(
         self, hass, device_id, client
@@ -382,6 +570,21 @@ class TestCards:
 
 
 class TestConnectionManage:
+    async def test_preserves_translated_service_error(
+        self, hass, sample_virtual_key, mock_ble_resolver, mock_ttlock_client
+    ):
+        conn = TtlockBleConnection(hass, sample_virtual_key)
+        failure = HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="fingerprint_validity_read_failed",
+        )
+
+        with pytest.raises(HomeAssistantError) as error:
+            await conn.async_manage("probe", AsyncMock(side_effect=failure))
+
+        assert error.value is failure
+        mock_ttlock_client.disconnect.assert_not_awaited()
+
     async def test_returns_what_the_operation_returns(
         self, hass, sample_virtual_key, mock_ble_resolver, mock_ttlock_client
     ):

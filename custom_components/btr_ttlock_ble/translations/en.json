@@ -220,6 +220,15 @@
     }
   },
   "exceptions": {
+    "fingerprint_validity_read_failed": {
+      "message": "The lock accepted the validity update, but its dates could not be read back."
+    },
+    "fingerprint_validity_mismatch": {
+      "message": "The lock returned different validity dates: start {start}, end {end}."
+    },
+    "fingerprint_validity_missing": {
+      "message": "The lock accepted the validity update, but the fingerprint was missing on readback."
+    },
     "credentials_not_read": {
       "message": "Could not read the credentials of {lock}. Make sure the lock is in range and try again."
     },
@@ -230,7 +239,7 @@
       "message": "{lock} was added with a key that has no admin passcode, so its credentials cannot be changed."
     },
     "end_before_start": {
-      "message": "The end of the validity period must be after its start."
+      "message": "The end of the validity period must be after its start. The lock uses whole minutes."
     },
     "credential_action_failed": {
       "message": "{lock} did not complete the change: {error}"
@@ -367,6 +376,42 @@
         "end": {
           "name": "Valid until",
           "description": "Leave empty to keep it valid for good."
+        }
+      }
+    },
+    "get_fingerprint_validity": {
+      "name": "Get fingerprint validity",
+      "description": "Read the start and end dates of an enrolled fingerprint.",
+      "fields": {
+        "device_id": {
+          "name": "Lock",
+          "description": "The TTLock lock to change."
+        },
+        "fingerprint": {
+          "name": "Fingerprint number",
+          "description": "The number shown on the fingerprint's name entity."
+        }
+      }
+    },
+    "set_fingerprint_validity": {
+      "name": "Set fingerprint validity",
+      "description": "Change when an enrolled fingerprint can unlock the lock.",
+      "fields": {
+        "device_id": {
+          "name": "Lock",
+          "description": "The TTLock lock to change."
+        },
+        "fingerprint": {
+          "name": "Fingerprint number",
+          "description": "The number shown on the fingerprint's name entity."
+        },
+        "start": {
+          "name": "Valid from",
+          "description": "Leave blank to keep the current start setting."
+        },
+        "end": {
+          "name": "Valid until",
+          "description": "The expiry date and time are required."
         }
       }
     },

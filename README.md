@@ -72,12 +72,18 @@ A lock from a TTLock account cannot be paired here while that account still list
 
 - whether it is in range, with the signal and the proxy that heard it last, its state and battery;
 - **Unlock**, **Read from lock** (reads its fingerprint, card and passcode lists now) and, where the lock has one, its **keypad admin code**;
-- its fingerprints, cards and passcodes, each with **Name** and **Delete** (and **Change** for passcodes), and **Add** for each type the lock supports;
+- its fingerprints, cards and passcodes, each with **Name** and **Delete**. Fingerprints also have **Edit validity**, passcodes have **Change**, and each supported type has **Add**;
 - **Remove** for a lock added by pairing or by a manual key: either factory-reset it first, or only forget it. For a lock from a TTLock account this is **Factory reset**.
 
 When a step needs the lock and it has not been heard in the last few seconds, the panel asks you to touch it and waits for it to wake. Enrolment then guides you through it: hold the card to the reader, or place the same finger several times until it says *Enrolled*.
 
 Passcodes are stored only as a digest, and shown as their first digit and last two (`1•••56`). That is why changing a passcode asks for the current code.
+
+### Edit a fingerprint's validity
+
+Under **Fingerprints**, select **Edit validity** beside the person you want to update. The panel reads the current dates from the lock and fills in the form. Use the lock's local time. **Valid until** is required. Leave **Valid from** blank to preserve the lock's current start setting, including when it has no start time.
+
+When you save, the panel reads the fingerprint back from the lock. If the lock removes a past start and confirms the requested end time, the panel explains that the start was removed. It also tells you if the confirmed end time has already passed. If the requested end time or a future start cannot be verified, the panel reports the failure.
 
 ## Actions
 
@@ -91,6 +97,8 @@ All of them take a `device_id` and need a key with admin rights (every key from 
 | `btr_ttlock_ble.add_card` | Wait for a card at the reader and enrol it. Returns the card number. |
 | `btr_ttlock_ble.delete_card` | Delete a card by its number. |
 | `btr_ttlock_ble.add_fingerprint` | Wait for the same finger several times and enrol it. Returns the fingerprint number. |
+| `btr_ttlock_ble.get_fingerprint_validity` | Read an enrolled fingerprint’s start and end in lock-local time. Unset dates are null. Weekly restrictions are outside this response. |
+| `btr_ttlock_ble.set_fingerprint_validity` | Set a fingerprint's required end time. Omit `start` to keep its current setting. Optional response data reports `past_start_removed` and `end_expired` after verification. |
 | `btr_ttlock_ble.delete_fingerprint` | Delete a fingerprint by its number. |
 
 Enrolment fires `btr_ttlock_ble_enrollment` events with a `stage` of `waiting`, `scan_accepted` (with a `scans` count), `enrolled` (with the `number`) or `failed`, so a dashboard or automation can tell the person at the lock what to do.

@@ -19,6 +19,7 @@ from .diagnostics_entry import TtlockBleDiagnosticsEntry
 from .diagnostics_lock_summary import TtlockBleDiagnosticsLockSummary
 from .diagnostics_payload import TtlockBleDiagnosticsPayload
 from .enrolled_fingerprint import TtlockBleEnrolledFingerprint
+from .fingerprint_validity_update import TtlockBleFingerprintValidityUpdate
 from .issued_command import TtlockBleIssuedCommand
 from .known_credential import TtlockBleKnownCredential
 from .last_unlock_attributes import TtlockBleLastUnlockAttributes
@@ -55,6 +56,7 @@ __all__ = [
     "TtlockBleDiagnosticsLockSummary",
     "TtlockBleDiagnosticsPayload",
     "TtlockBleEnrolledFingerprint",
+    "TtlockBleFingerprintValidityUpdate",
     "TtlockBleIssuedCommand",
     "TtlockBleKnownCredential",
     "TtlockBleLastUnlockAttributes",

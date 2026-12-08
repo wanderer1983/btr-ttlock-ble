@@ -220,6 +220,15 @@
     }
   },
   "exceptions": {
+    "fingerprint_validity_read_failed": {
+      "message": "המנעול אישר את עדכון התוקף, אך לא ניתן היה לקרוא שוב את התאריכים."
+    },
+    "fingerprint_validity_mismatch": {
+      "message": "המנעול החזיר תאריכי תוקף שונים: התחלה {start}, סיום {end}."
+    },
+    "fingerprint_validity_missing": {
+      "message": "המנעול אישר את עדכון התוקף, אך טביעת האצבע לא נמצאה בקריאה החוזרת."
+    },
     "credentials_not_read": {
       "message": "לא ניתן לקרוא את אמצעי הגישה של {lock}. ודאו שהמנעול בטווח ונסו שוב."
     },
@@ -230,7 +239,7 @@
       "message": "{lock} נוסף עם מפתח ללא קוד מנהל, ולכן לא ניתן לשנות את ההרשאות שלו."
     },
     "end_before_start": {
-      "message": "סוף תקופת התוקף חייב להיות אחרי תחילתה."
+      "message": "סוף תקופת התוקף חייב להיות אחרי תחילתה. המנעול משתמש בדקות שלמות."
     },
     "credential_action_failed": {
       "message": "{lock} לא השלים את השינוי: {error}"
@@ -367,6 +376,42 @@
         "end": {
           "name": "בתוקף עד",
           "description": "השאירו ריק כדי שתישאר בתוקף לצמיתות."
+        }
+      }
+    },
+    "get_fingerprint_validity": {
+      "name": "קריאת תוקף טביעת אצבע",
+      "description": "קריאת תאריכי ההתחלה והסיום של טביעת אצבע רשומה.",
+      "fields": {
+        "device_id": {
+          "name": "מנעול",
+          "description": "מנעול ה-TTLock לשינוי."
+        },
+        "fingerprint": {
+          "name": "מספר טביעת אצבע",
+          "description": "המספר שמוצג בישות השם של טביעת האצבע."
+        }
+      }
+    },
+    "set_fingerprint_validity": {
+      "name": "הגדרת תוקף טביעת אצבע",
+      "description": "שינוי הזמנים שבהם טביעת אצבע רשומה יכולה לפתוח את המנעול.",
+      "fields": {
+        "device_id": {
+          "name": "מנעול",
+          "description": "מנעול ה-TTLock לשינוי."
+        },
+        "fingerprint": {
+          "name": "מספר טביעת אצבע",
+          "description": "המספר שמוצג בישות השם של טביעת האצבע."
+        },
+        "start": {
+          "name": "בתוקף מ-",
+          "description": "השאירו ריק כדי לשמור על הגדרת ההתחלה הנוכחית."
+        },
+        "end": {
+          "name": "בתוקף עד",
+          "description": "חובה לציין את תאריך ושעת התפוגה."
         }
       }
     },
